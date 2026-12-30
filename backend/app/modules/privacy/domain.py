@@ -326,6 +326,11 @@ ERASURE_PLAN: Final[Mapping[str, TablePlan]] = {
         "The questions put to them, some written from their CV, and what was heard of the "
         "answers while the interview was running.",
     ),
+    "ai_interview_reviews": _erase(
+        "candidate_id",
+        "What they said in an employer's AI Interview, in text, and the feedback AI wrote "
+        "for that employer (2026-12-30). The employer loses both that day.",
+    ),
     "interview_answers": _erase(
         "session_id", "Recordings of their voice. The S3 objects go with the rows."
     ),

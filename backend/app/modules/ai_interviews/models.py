@@ -14,9 +14,10 @@ bucket. Rules, grants and triggers are migration `0054_ai_interviews`.
 * `ai_interview_questions` -- the employer's own questions for the job.
 * `ai_interviews` -- one row per invitation, which becomes the interview.
 * `ai_interview_answers` -- one row per question asked, and its recording.
+* `ai_interview_reviews` -- the AI feedback on a submitted interview (0067).
 
-**No column here is a score, a rating or an age**, and none may be added: the
-employer watches and decides, and "I am 18 or older" is a line of the consent
+**No column here is a score or an age**, and none may be added: the employer
+watches and decides, and "I am 18 or older" is a line of the consent
 (`copy.py`), not a fact stored about a person (invariant 5).
 """
 
@@ -50,6 +51,7 @@ from app.modules.ai_interviews.domain import (
     KINDS,
     MAX_VIDEO_BYTES,
     QUESTIONS,
+    REVIEW_STATUSES,
     STATES,
 )
 
@@ -326,7 +328,8 @@ class AiInterviewAnswer(Base, UUIDPrimaryKey):
     and there are no retakes. `times_begun` above one is what the employer sees
     as *Restarted*. `transcript` exists only while the interview is being taken,
     to help write the next question; it is cleared when the interview is
-    submitted and nobody is ever shown it.
+    submitted, or moves to `ai_interview_reviews` when the student was told of
+    AI feedback.
     """
 
     __tablename__ = "ai_interview_answers"
@@ -388,4 +391,57 @@ class AiInterviewAnswer(Base, UUIDPrimaryKey):
         ),
         Index("ix_ai_interview_answers_interview", "interview_id", "tenant_id", "candidate_id"),
         Index("ix_ai_interview_answers_tenant", "tenant_id"),
+    )
+
+
+class AiInterviewReview(Base, UUIDPrimaryKey, Timestamps):
+    """The AI feedback on one submitted interview, for the organisation it was for.
+
+    Only for an interview started under words that say it is written
+    (`copy.covers_feedback`), and gone with the recordings. `heard` is what each
+    answer said, by question number. `ratings` are kept to explain a level and
+    **never leave the service**: an employer reads words. `busy_until` is one
+    worker's claim, so two never pay for the same model call.
+    """
+
+    __tablename__ = "ai_interview_reviews"
+
+    interview_id: Mapped[uuid.UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+    candidate_id: Mapped[uuid.UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    failure_reason: Mapped[str | None] = mapped_column(String(32))
+    attempts: Mapped[int] = mapped_column(
+        Integer, default=0, server_default=text("0"), nullable=False
+    )
+    busy_until: Mapped[datetime | None] = _when()
+    heard: Mapped[dict[str, str]] = mapped_column(
+        JSONB, default=dict, server_default=text("'{}'::jsonb"), nullable=False
+    )
+    ratings: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB(none_as_null=True))
+    feedback: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    model_id: Mapped[str | None] = mapped_column(String(128))
+    prompt_version: Mapped[str | None] = mapped_column(String(64))
+    rubric_version: Mapped[str | None] = mapped_column(String(64))
+    finished_at: Mapped[datetime | None] = _when()
+
+    __table_args__ = (
+        CheckConstraint(
+            f"status IN ({_in(REVIEW_STATUSES)})", name="ck_ai_interview_reviews_status"
+        ),
+        CheckConstraint(
+            "(status = 'READY') = (feedback IS NOT NULL AND ratings IS NOT NULL) "
+            "AND (status = 'FAILED') = (failure_reason IS NOT NULL) "
+            "AND (status = 'PENDING') = (finished_at IS NULL)",
+            name="ck_ai_interview_reviews_outcome",
+        ),
+        UniqueConstraint("interview_id", name="uq_ai_interview_reviews_interview"),
+        ForeignKeyConstraint(
+            ["interview_id", "tenant_id", "candidate_id"],
+            ["ai_interviews.id", "ai_interviews.tenant_id", "ai_interviews.candidate_id"],
+            name="fk_ai_interview_reviews_interview",
+            ondelete="CASCADE",
+        ),
+        Index("ix_ai_interview_reviews_interview", "interview_id", "tenant_id", "candidate_id"),
+        Index("ix_ai_interview_reviews_tenant", "tenant_id"),
     )

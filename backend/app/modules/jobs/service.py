@@ -1243,6 +1243,16 @@ async def job_to_interview_for(
     """What the interviewer of an AI Interview is told about the job: what the
     candidate can read on its page, and nothing an employer keeps to itself."""
     await bind_candidate(session, ctx)
+    return await _to_interview_for(session, job_id=job_id)
+
+
+async def job_for_review(session: AsyncSession, *, job_id: uuid.UUID) -> JobToInterviewFor:
+    """The same, for the AI feedback on an interview. The task has bound the
+    organisation whose job it is."""
+    return await _to_interview_for(session, job_id=job_id)
+
+
+async def _to_interview_for(session: AsyncSession, *, job_id: uuid.UUID) -> JobToInterviewFor:
     job = next(iter(await repository.jobs_by_id(session, job_ids=[job_id])), None)
     if job is None:
         raise JobNotFoundError()

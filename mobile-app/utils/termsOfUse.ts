@@ -5,7 +5,7 @@ import { CONTACT_EMAIL } from './contact';
  * (`frontend/app/(marketing)/terms/page.tsx`) holds the same words, and
  * `tests/legal-links.cjs` fails when one changes without the other.
  */
-export const TERMS_UPDATED = '29 December 2026';
+export const TERMS_UPDATED = '30 December 2026';
 
 export const TERMS: readonly { title: string; text: readonly string[] }[] = [
   { title: 'Using BharatPath', text: ['BharatPath is a hiring platform for candidates, employers and colleges in India. One person holds one account, and you are responsible for what is done from it.'] },
@@ -23,7 +23,7 @@ export const TERMS: readonly { title: string; text: readonly string[] }[] = [
   { title: 'AI features and your permission', text: [
     'BharatPath uses AI companies to run parts of the service: OpenAI, outside India, and Sarvam AI, in India.',
     'When you sign up, you tick a box giving your permission for this. You cannot sign up without it.',
-    'For students, what is sent includes the words of your resume and profile (to fill in your details, work out your Bharatpath Score, comment on your resume and match you with jobs), what you type to BharatPath Saathi, and your interview answers: Sarvam AI turns the sound into text, and OpenAI uses that text to write questions. For a mock interview OpenAI also writes feedback, and in a video mock interview it receives what the camera recorded. In an employer’s interview, OpenAI also receives your resume without your contact details and the job description; the video picture is not sent.',
+    'For students, what is sent includes the words of your resume and profile (to fill in your details, work out your Bharatpath Score, comment on your resume and match you with jobs), what you type to BharatPath Saathi, and your interview answers: Sarvam AI turns the sound into text, and OpenAI uses that text to write questions. For a mock interview OpenAI also writes feedback, and in a video mock interview it receives what the camera recorded. In an employer’s interview, OpenAI also receives your resume without your contact details and the job description, and writes feedback on your answers for that employer; the video picture is not sent.',
     'For employers, it includes job posts and what is typed into AI search.',
     'AI can get things wrong, so check what it writes before you rely on it.',
     'To take your permission back, delete your account or write to us.',

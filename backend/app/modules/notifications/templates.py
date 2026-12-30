@@ -807,6 +807,21 @@ AI_INTERVIEW_TEMPLATES: Final[tuple[MessageTemplate, ...]] = (
         "An AI Interview is ready. Open the application to go through the applicant's answers.",
     ),
     MessageTemplate(
+        "EMAIL_AI_INTERVIEW_FEEDBACK",
+        "EMAIL",
+        "email.ai_interview_feedback",
+        "AI feedback on an interview you asked for is ready. Open the application "
+        "in BharatPath to read it.\n\nIt describes what the applicant said, and "
+        "it can be wrong. Please go through the answers yourself before you decide.",
+        subject="AI feedback on an interview is ready",
+    ),
+    MessageTemplate(
+        "IN_APP_AI_INTERVIEW_FEEDBACK",
+        "IN_APP",
+        "in_app.ai_interview_feedback",
+        "AI feedback on an interview is ready. Open the application to read it.",
+    ),
+    MessageTemplate(
         "IN_APP_AI_INTERVIEW_NOT_TAKEN",
         "IN_APP",
         "in_app.ai_interview_not_taken",

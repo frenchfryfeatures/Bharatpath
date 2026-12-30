@@ -1,6 +1,7 @@
 import type {
   ApplicantInterview,
   EmployerQuestion,
+  InterviewFeedback,
   InterviewKind,
   InterviewRecordings,
   JobInterview,
@@ -79,6 +80,11 @@ export const employerAiInterviewsApi = baseApi.injectEndpoints({
       query: (applicationId) => `${BASE}/applications/${applicationId}/recordings`,
       keepUnusedDataFor: 0,
     }),
+    // Recorded as an opening too: asked for when the window opens, and never kept.
+    getApplicantFeedback: builder.query<InterviewFeedback, string>({
+      query: (applicationId) => `${BASE}/applications/${applicationId}/feedback`,
+      keepUnusedDataFor: 0,
+    }),
   }),
   overrideExisting: false,
 });
@@ -92,4 +98,5 @@ export const {
   useInviteToInterviewMutation,
   useCancelInterviewInvitationMutation,
   useGetApplicantRecordingsQuery,
+  useGetApplicantFeedbackQuery,
 } = employerAiInterviewsApi;

@@ -27,7 +27,7 @@ from app.core.db import connection_given_back
 from app.core.logging import get_logger
 from app.core.outbox import emit
 from app.core.tenant import TenantContext
-from app.modules.ai_interviews import copy, repository
+from app.modules.ai_interviews import copy, repository, reviews
 from app.modules.ai_interviews.domain import (
     FINISH_HOURS,
     KEEP_AT_MOST_DAYS,
@@ -630,12 +630,14 @@ async def store(
 
 
 async def submit(session: AsyncSession, *, row: Any, now: datetime, tell: bool = True) -> None:
-    """Hand it to the employer. What was heard has done its work, which was to
-    help write questions, and is forgotten. `tell` is off when they have
-    already decided about the applicant."""
+    """Hand it to the employer. What was heard helped to write the questions; it is
+    kept only for the feedback the student was told of, which takes it over
+    (`reviews.write`), and is otherwise forgotten. `tell` is off when the employer
+    has already decided about the applicant."""
     answers = await repository.answers(session, interview_id=row.id)
     await repository.save(session, interview=row, state=SUBMITTED, submitted_at=now)
-    await repository.forget_what_was_heard(session, interview_id=row.id)
+    if not (tell and reviews.is_wanted(row)):
+        await repository.forget_what_was_heard(session, interview_id=row.id)
     if tell:
         await emit(
             session,

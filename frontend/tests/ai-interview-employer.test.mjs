@@ -265,7 +265,7 @@ function applicant({ data, role = "EMPLOYER_OWNER", fail = null } = {}) {
   const page = drawer("../features/employer/ai-interviews/applicant-interview.tsx", {
     modules: {
       "@/store/employer/ai-interviews": {
-        useGetApplicantInterviewQuery: () => ({ data, isError: false, refetch() {} }),
+        useGetApplicantInterviewQuery: (_, options) => { calls.every = options.pollingInterval; return { data, isError: false, refetch() {} }; },
         useInviteToInterviewMutation: mutation(calls.invited),
         useCancelInterviewInvitationMutation: mutation(calls.cancelled),
       },
@@ -463,4 +463,96 @@ test("a job that sends applicants to another website is told why not", () => {
 test("a job that has interviews carries the label in the employer's list and on its page", () => {
   const page = drawer("../features/jobs/ai-interview-label.tsx");
   assert.match(textOf(page.draw("AiInterviewLabel", {})), /^AI Interview$/);
+});
+
+// --- the AI feedback ------------------------------------------------------------------
+const finished = (feedback_status) => ({
+  interview: interview("SUBMITTED", { kind: "VIDEO", submitted_at: "2026-12-30T06:00:00Z" }),
+  can_invite: false, cannot_invite_reason: "ALREADY_INVITED", seats, seats_by_kind, feedback_status,
+});
+
+test("feedback that is ready opens in a window of its own", () => {
+  const { page } = applicant({ data: finished("READY") });
+  assert.equal(named(page.tree, "FeedbackDialog")[0].props.open, false, "reading it is recorded, so nothing asks for it early");
+  button(page.tree, "Read AI feedback").props.onClick();
+  const tree = page.again();
+  const { open, applicationId } = named(tree, "FeedbackDialog")[0].props;
+  assert.deepEqual([open, applicationId], [true, "a1"]);
+  assert.equal(named(tree, "RecordingsDialog").length, 0);
+});
+
+test("until then the employer is told where it is, and can still play the answers", () => {
+  for (const [status, words] of [["PENDING", /being written/], ["FAILED", /could not be written/], ["NOT_AGREED", /started before it was added/]]) {
+    const { page } = applicant({ data: finished(status) });
+    assert.match(textOf(page.tree), words, status);
+    assert.equal(button(page.tree, "Read AI feedback"), undefined, status);
+    assert.ok(button(page.tree, "Watch the answers"), status);
+  }
+  for (const status of ["OFF", null, undefined]) {
+    assert.doesNotMatch(textOf(applicant({ data: finished(status) }).page.tree), /AI feedback/, String(status));
+  }
+});
+
+test("the page looks again while the feedback is being written, and only then", () => {
+  for (const [status, every] of [["PENDING", 30_000], ["READY", 0], ["FAILED", 0], [null, 0]]) {
+    const { page, calls } = applicant({ data: finished(status) });
+    page.again();
+    assert.equal(calls.every, every, String(status));
+  }
+});
+
+test("the way to an answer takes the keyboard there too", () => {
+  const did = [];
+  const page = drawer("../features/employer/ai-interviews/feedback-window.tsx", {
+    globals: { document: { getElementById: (id) => ({ focus: () => did.push(`focus ${id}`), scrollIntoView: () => did.push("scroll") }) } },
+  });
+  page.draw("FeedbackWindow", { open: true, name: "Asha", data: written, error: null, onRetry() {}, onClose() {} });
+  const [link] = all(page.tree, (node) => node.props?.["aria-label"] === "Go to answer 2");
+  link.props.onClick();
+  assert.deepEqual(did, ["focus ai-feedback-answer-1", "scroll"]);
+  assert.equal(all(page.tree, (node) => node.props?.id === "ai-feedback-answer-1")[0].props.tabIndex, -1);
+});
+
+test("somebody who can only view is offered no feedback", () => {
+  for (const status of ["READY", "PENDING"]) {
+    assert.doesNotMatch(textOf(applicant({ data: finished(status), role: "EMPLOYER_VIEWER" }).page.tree), /AI feedback/);
+  }
+});
+
+const LEVEL = { code: "RELEVANCE", label: "Answering the question", level: "STRONG" };
+const heard = (index, over = {}) => ({
+  index, prompt: `Question ${index + 1}?`, priority: index === 1, answered: true, transcript: "I closed the books.",
+  comment: "They named each step.", levels: [LEVEL], evidence: "closed the books", strength: "Clear steps.", gap: "No result.",
+  what_it_shows: "Practice with month end.", follow_up: "What did it change?",
+  star: [{ name: "Situation", status: "Present", observation: "Set out." }],
+  role_skills: [{ name: "Reconciliation", level: "FOCUS_AREA", reasoning: "Not described." }], ...over,
+});
+const NOTHING = { comment: null, levels: [], evidence: null, strength: null, gap: null, what_it_shows: null, follow_up: null, star: [], role_skills: [], transcript: null };
+const written = {
+  status: "READY", failure_reason: null, interview: interview("SUBMITTED"), summary: "They describe closing the books.",
+  areas: [{ ...LEVEL, observation: "Each answer met its question.", questions: [0] }],
+  strengths: [{ observation: "Explains steps in order.", questions: [0, 1] }], to_explore: [],
+  answers: [heard(0), heard(1), heard(2, { ...NOTHING }), heard(3, { ...NOTHING, answered: false })],
+  kept_until: "2027-06-28T00:00:00Z",
+};
+function feedback(props) {
+  const page = drawer("../features/employer/ai-interviews/feedback-window.tsx");
+  page.draw("FeedbackWindow", { open: true, name: "Asha", data: undefined, error: null, onRetry() {}, onClose() {}, ...props });
+  return page;
+}
+
+test("the feedback covers every answer, in words", () => {
+  const page = feedback({ data: written });
+  const text = textOf(page.tree);
+  for (const words of [/They describe closing the books/, /can be wrong/, /before you decide/, /What to explore further/, /What it shows for this job/, /What you could ask next/, /could not hear anything/, /was not answered/, /Your Priority question/]) {
+    assert.match(text, words);
+  }
+  assert.doesNotMatch(text, /score|rating|\d\s*\/\s*\d|recommend/i);
+  assert.match(said(page), /28 Jun 2027/);
+});
+
+test("feedback that cannot be shown says why", () => {
+  assert.match(textOf(feedback({ error: { data: { params: { reason: "DELETED" } } } }).tree), /deleted with the recordings/);
+  assert.match(textOf(feedback({}).tree), /Loading/);
+  assert.match(textOf(feedback({ data: { ...written, status: "PENDING" } }).tree), /being written/);
 });

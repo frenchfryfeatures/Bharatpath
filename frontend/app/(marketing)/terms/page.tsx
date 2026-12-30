@@ -15,7 +15,7 @@ export default function TermsPage() {
   // The full Terms replace the summary below once they are published.
   if (LEGAL_VISIBLE) return <FullTerms />;
   return (
-    <LegalPage title="Terms of use" updated="29 December 2026">
+    <LegalPage title="Terms of use" updated="30 December 2026">
       <section>
         <h2>Using BharatPath</h2>
         <p>BharatPath is a hiring platform for candidates, employers and colleges in India. One person holds one account, and you are responsible for what is done from it.</p>
@@ -49,7 +49,7 @@ export default function TermsPage() {
         <h2>AI features and your permission</h2>
         <p>BharatPath uses AI companies to run parts of the service: OpenAI, outside India, and Sarvam AI, in India.</p>
         <p>When you sign up, you tick a box giving your permission for this. You cannot sign up without it.</p>
-        <p>For students, what is sent includes the words of your resume and profile (to fill in your details, work out your Bharatpath Score, comment on your resume and match you with jobs), what you type to BharatPath Saathi, and your interview answers: Sarvam AI turns the sound into text, and OpenAI uses that text to write questions. For a mock interview OpenAI also writes feedback, and in a video mock interview it receives what the camera recorded. In an employer’s interview, OpenAI also receives your resume without your contact details and the job description; the video picture is not sent.</p>
+        <p>For students, what is sent includes the words of your resume and profile (to fill in your details, work out your Bharatpath Score, comment on your resume and match you with jobs), what you type to BharatPath Saathi, and your interview answers: Sarvam AI turns the sound into text, and OpenAI uses that text to write questions. For a mock interview OpenAI also writes feedback, and in a video mock interview it receives what the camera recorded. In an employer’s interview, OpenAI also receives your resume without your contact details and the job description, and writes feedback on your answers for that employer; the video picture is not sent.</p>
         <p>For employers, it includes job posts and what is typed into AI search.</p>
         <p>AI can get things wrong, so check what it writes before you rely on it.</p>
         <p>To take your permission back, delete your account or write to us.</p>

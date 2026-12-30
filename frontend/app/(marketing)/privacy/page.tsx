@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy" updated="29 December 2026">
+    <LegalPage title="Privacy" updated="30 December 2026">
       <section>
         <h2>What we collect</h2>
         <ul>
@@ -20,6 +20,7 @@ export default function PrivacyPage() {
           <li>Your CV and what we read from it, and anything you add or correct on the review screen.</li>
           <li>Your applications, the messages about them, and anything you write to our support team.</li>
           <li>Mock interviews: the recording of your voice (and of your camera in a video interview), the words in it and the feedback you received. Courses: which lessons you watched.</li>
+          <li>An employer’s interview: the recording, the words in it and feedback written by AI. They go to that employer, and we delete them together.</li>
           <li>The days you open BharatPath, for your streak, and security records such as sign-ins.</li>
           <li>For employers and colleges, details of the organisation and of the people in its team.</li>
           <li>Payments, through our payment partner. We never see or store your card or UPI PIN.</li>
@@ -65,7 +66,7 @@ export default function PrivacyPage() {
       <section>
         <h2>Your rights</h2>
         <ul>
-          <li>Ask for a copy of everything we hold about you, as one download.</li>
+          <li>Ask for a copy of your data, as one download. It does not include AI feedback written for an employer about their interview.</li>
           <li>Ask us to delete your account. Deletion runs after a 24-hour cooling-off period, during which you can change your mind.</li>
           <li>Payment and audit records are kept for as long as the law requires, without your profile attached.</li>
         </ul>

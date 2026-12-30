@@ -36,6 +36,7 @@ REVIEW_INTERVIEW_PHOTOS_TASK: Final = "interview.review_photos"
 #: Notifications consume every event in `NOTIFYING_EVENTS`, and a
 #: disputed hire is filed in the console's queue.
 AI_INTERVIEW_JOB_CLOSED_TASK: Final = "ai_interviews.job_closed"
+AI_INTERVIEW_FEEDBACK_TASK: Final = "ai_interviews.write_feedback"
 NOTIFY_TASK: Final = "notifications.dispatch"
 OPEN_HIRE_DISPUTE_TASK: Final = "admin.open_hire_dispute"
 #: An export is built when it is asked for. Erasure is a sweep, not a
@@ -84,6 +85,11 @@ _SUBSCRIPTIONS: Final[dict[str, tuple[str, ...]]] = {
     # Closing a job cancels its unopened AI Interview invitations, in the
     # database. This tells the students.
     "jobs.job_closed": (AI_INTERVIEW_JOB_CLOSED_TASK,),
+    # An employer's AI Interview is finished: feedback in words, for that employer
+    # and nobody else. `feedback_due` is the hourly sweep asking again. Never a
+    # score or an integrity signal.
+    "ai_interviews.submitted": (AI_INTERVIEW_FEEDBACK_TASK,),
+    "ai_interviews.feedback_due": (AI_INTERVIEW_FEEDBACK_TASK,),
     # A verified gateway callback, stored by the callback route. Settling it
     # grants what was bought; the route itself never does.
     "billing.callback_received": (PROCESS_PAYMENT_CALLBACK_TASK,),
@@ -137,6 +143,10 @@ TASK_ARGUMENTS: Final[dict[str, Callable[[Event], dict[str, str]]]] = {
     REVIEW_INTERVIEW_PHOTOS_TASK: lambda e: {"photo_set_id": str(e["aggregate_id"])},
     AI_INTERVIEW_JOB_CLOSED_TASK: lambda e: {
         "job_id": str(e["aggregate_id"]),
+        "tenant_id": str(e["payload"]["tenant_id"]),
+    },
+    AI_INTERVIEW_FEEDBACK_TASK: lambda e: {
+        "interview_id": str(e["aggregate_id"]),
         "tenant_id": str(e["payload"]["tenant_id"]),
     },
     NOTIFY_TASK: lambda e: {"event_id": str(e["id"])},

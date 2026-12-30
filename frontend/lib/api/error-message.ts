@@ -286,6 +286,7 @@ const CODE_MESSAGES: Record<string, string> = {
   ai_interview_no_seats: "No seats are left for this kind of interview. Buy more seats to invite more applicants.",
   ai_interview_applicant_unavailable: "This applicant cannot be invited right now. Try again later.",
   ai_interview_recordings_unavailable: "These recordings cannot be played. Refresh to see where this interview is now.",
+  ai_interview_feedback_unavailable: "This feedback cannot be shown. Refresh to see where this interview is now.",
   ai_interview_not_cancellable: "They have already opened this invitation, so it cannot be cancelled.",
   hire_not_allowed: "Move this application to the decision stage first. Then you can propose the hire.",
   already_hired: "This candidate has already been hired for this job. Refresh to see the application.",

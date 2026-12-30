@@ -9,6 +9,29 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-30 — AI feedback on an employer's interview, for that employer
+
+The user asked for employers to get the detailed feedback students get on a practice interview, and to be sent it.
+
+- After an applicant finishes, a task turns the six answers into text and the model writes notes for the hiring team
+  (`ai_interviews/reviews.py`, `reviewer.py`; table `ai_interview_reviews`, migration `0067`). The host gets an email and
+  a notification, neither with any of it inside. The applicant's page has **Read AI feedback** beside the recordings.
+- **Words only**: no score, no verdict, nothing about accent or private life. The model is told so and `feedback.objection`
+  checks every sentence. A refused answer is written again; the third time only the refused sentences are left out. The
+  rules name the applicant, because "grammar", "pregnant" and "score" are the work itself for a teacher, a nurse and a
+  salesperson.
+- **One answer nobody can turn into text no longer costs the other five**, and nothing more is sent to Sarvam or OpenAI
+  once the student has withdrawn, even in the middle of a run.
+- The task runs on the `ingest` worker, not beside payments and messages. `dev_workers.sh` reads both queues now.
+- **The students' agreement changed first** (`placeholder-2-2026-12-30`). It used to say no computer scores the interview.
+  Interviews started under the old words never get feedback, and the database refuses it. The Terms and both privacy pages
+  say so too, dated 30 December.
+- It is deleted with the recordings, on withdrawal and with the account. Practice feedback stays the student's own.
+- Tried on the real model with two made-up interviews: accepted first time, in under half a minute, and an "ignore your
+  instructions" inside an answer changed nothing.
+- **Not done.** It needs `INTERVIEW_TRANSCRIPTION_PROVIDER=sarvam` and `INTERVIEW_EVALUATION_PROVIDER=openai` on each
+  server; without them employers see no mention of it. Counsel has not read the new words (E47).
+
 ## 2026-12-30 — The Bharatpath Card in one flat purple
 
 The card is `#5F4DB2`, the app's own purple, with no gradient and nothing darker behind it (the user). The cap, the book

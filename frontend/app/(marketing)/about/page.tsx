@@ -92,7 +92,7 @@ const BELIEFS = [
   {
     icon: Database,
     title: "Your data, under your control.",
-    body: "Accounts, CVs and voice recordings are stored in Mumbai (AWS ap-south-1). AI services, some outside India, read parts of them to do their work, and our privacy page names each one. Every candidate can export a complete archive of their data or request full account erasure with a 24-hour cooling-off window.",
+    body: "Accounts, CVs and voice recordings are stored in Mumbai (AWS ap-south-1). AI services, some outside India, read parts of them to do their work, and our privacy page names each one. Every candidate can download a copy of their data or request full account erasure with a 24-hour cooling-off window.",
     guardrail: "Enforced: Storage in Mumbai & DPDP export/erasure",
   },
 ];

@@ -168,7 +168,7 @@ export const PARTS: readonly { title: string; sections: readonly Section[] }[] =
             "list": [
               "the words of your resume and profile, to fill in your details, work out your Bharatpath Score, comment on your resume and match you with jobs;",
               "what you type to BharatPath Saathi;",
-              "your interview answers: Sarvam AI turns the sound into text and reads questions aloud, and OpenAI uses the text to write questions and, in a mock interview, feedback;",
+              "your interview answers: Sarvam AI turns the sound into text and reads questions aloud, and OpenAI uses the text to write questions and feedback. In a mock interview the feedback is for you; in an employer’s interview it goes to that employer;",
               "what the camera records in a video mock interview;",
               "in an employer’s interview, your resume without your contact details, and the job description. The video picture is not sent; and",
               "for employers, job posts and what is typed into AI search."
@@ -241,10 +241,10 @@ export const PARTS: readonly { title: string; sections: readonly Section[] }[] =
         "key": "aiint",
         "title": "AI Interviews for a job",
         "clauses": [
-          "Where we offer AI Interviews, you can buy interview seats for a job and invite applicants to answer recorded questions. AI writes the questions from the job and the applicant’s resume, and you can add your own. We show the price, the number of seats and the other conditions before you pay.",
-          "Only the people who manage hiring for that job, and a few authorised people at BharatPath, can play a recording. Do not copy, download or share it.",
-          "We do not rate or score these interviews. The decision is yours. An applicant may decline, or may answer in audio when you invited them to video. Do not treat them unfairly for that.",
-          "We delete recordings 30 days after you decide on the application or close the job, and never keep them longer than 180 days. If the applicant withdraws or deletes their account, we delete them then.",
+          "Where we offer AI Interviews, you can buy interview seats for a job and invite applicants to answer recorded questions. AI writes the questions from the job and the applicant’s resume, and you can add your own. When an applicant finishes, or their time runs out, AI can also write feedback on the answers for you. We show the price, the number of seats and the other conditions before you pay.",
+          "Only the people who manage hiring for that job, and a few authorised people at BharatPath, can play a recording, and only the first can read the feedback. Do not copy, download or share them.",
+          "The feedback describes what the applicant said. It gives no score, it does not tell you whom to hire, and it can be wrong. Watch the answers yourself before you decide: the decision is yours. An applicant may decline, or may answer in audio when you invited them to video. Do not treat them unfairly for that.",
+          "We delete recordings and feedback 30 days after you decide on the application or close the job, and never keep them longer than 180 days. If the applicant withdraws or deletes their account, we delete them then.",
           "Seats belong to the job they were bought for. Unused seats are not refunded."
         ]
       }

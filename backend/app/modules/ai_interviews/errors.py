@@ -74,6 +74,13 @@ class RecordingsUnavailableError(ConflictError):
     title = "These recordings cannot be played"
 
 
+class FeedbackUnavailableError(ConflictError):
+    """`params.reason`: as for the recordings, which it is deleted with."""
+
+    code = "ai_interview_feedback_unavailable"
+    title = "This feedback cannot be shown"
+
+
 class NotCancellableError(ConflictError):
     code = "ai_interview_not_cancellable"
     title = "Only an invitation that has not been opened can be cancelled"

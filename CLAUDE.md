@@ -1449,7 +1449,7 @@ website, which reads the same routes.
 
 ## AI Interviews for employers — 2026-12-24
 
-`app/modules/ai_interviews`, migration `0054`, `app/tasks/ai_interviews.py`,
+`app/modules/ai_interviews`, migrations `0054`, `0067`, `app/tasks/ai_interviews.py`,
 `docs/backend-guide/21`, design
 `docs/superpowers/specs/2026-12-24-employer-ai-interview-design.md`. An employer pays
 for seats on one job, invites applicants they passed, and watches six answers.
@@ -1461,8 +1461,17 @@ for seats on one job, invites applicants they passed, and watches six answers.
 - **A job can hold audio and video seats** (the user, 2026-12-26; `0059`), counted
   apart by `offered_kind`: a video seat answered in audio is still a video seat. An
   invitation names its kind, never guessed. `ai_interview_setups.kind` decides nothing.
-- **Nothing is judged.** No transcript, rating, summary or score, and nothing reaches
-  `scoring` or `integrity`. The employer watches and decides.
+- **The employer watches and decides, and reads AI feedback in words** (the user,
+  2026-12-30, reversing "nothing is judged"; `reviews.py`, `feedback.py`, `0067`): what was
+  said, strong and missing, and what to ask next. **Never a score, a mark, a ranking or a
+  verdict**, nothing about how somebody spoke or their private life (`feedback.objection`
+  refuses it), and nothing reaches `scoring` or `integrity`. `ratings` never leave the service.
+- **Only a student who was told gets it written** (`copy.FEEDBACK_CONSENTS`; the guard in 0067
+  refuses the first wording). New consent words that still say so go in that list.
+- **Feedback and what was heard live and die with the recordings**, and each reading is an
+  audit row. The student is told and not shown it; staff and colleges have no way to it.
+- **`ai_interviews.write_feedback` runs on the `ingest` queue**: it takes minutes and must not sit
+  beside payments. Check `still_wanted` before anything of the student's is sent anywhere.
 - **It is not the mock interview**, though it asks the same questioner and speaks with
   the same voice: a separate consent (this one *is* a video recording), its own bucket
   (`S3_BUCKET_EMPLOYER_INTERVIEWS`), one recording per question, no retakes.
@@ -1880,7 +1889,7 @@ bouncing off `current_user`.
 - **A guard on a table can refuse the cascade.** `employer_shortlists` did until `0066`, so nobody ever invited
   could be erased. `app.erasing` is what lets the erasure through, and only inside a function the app role
   does not own. A new guard on DELETE needs the same, and a test through `erase_one` with rows in every state.
-  The next erasure migration builds on 0066's `erase_with_employer_blocks`.
+  The next erasure migration builds on 0067's `erase_with_interview_feedback`.
 - **The export carries the score and not the breakdown.** R11/Q12 — the score
   is never explained, and an export is another door to the same room.
   `EXPORT_FORBIDDEN_FIELDS` is stripped at any depth as a second lock.

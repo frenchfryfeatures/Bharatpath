@@ -35,6 +35,7 @@ from app.modules.ai_interviews.errors import (
     TooManyPriorityError,
 )
 from app.modules.ai_interviews.offer import on_sale
+from app.modules.ai_interviews.reviewer import switched_on
 from app.modules.billing import service as billing_service
 from app.modules.billing.models import Payment
 from app.modules.employer import service as employer_service
@@ -176,11 +177,16 @@ async def checkout_terms(
             kind=product.kind,
             seats=product.seats,
             price_minor=product.price_minor,
-            shown=list(copy.package_terms(kind=product.kind, seats=product.seats)),
+            shown=list(terms_of(product)),
             created_by=ctx.user_id,
             created_at=now,
         )
     return CheckoutTerms(checkout_id=row.id, code=product.code, price_minor=row.price_minor)
+
+
+def terms_of(product: Any) -> tuple[str, ...]:
+    """What somebody pressing Pay now would be promised."""
+    return copy.package_terms(kind=product.kind, seats=product.seats, feedback=switched_on())
 
 
 async def checkout(

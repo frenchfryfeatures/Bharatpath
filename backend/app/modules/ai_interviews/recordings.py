@@ -30,13 +30,12 @@ from app.modules.ai_interviews import repository, taking
 from app.modules.ai_interviews.domain import (
     QUESTIONS,
     REMIND_HOURS_BEFORE,
-    SUBMITTED,
     question_audio_key,
     recording_key,
 )
 from app.modules.ai_interviews.errors import InterviewNotFoundError, RecordingsUnavailableError
 from app.modules.ai_interviews.events import CANCELLED, EXPIRED, REMINDED
-from app.modules.ai_interviews.service import event_payload
+from app.modules.ai_interviews.service import event_payload, why_not_playable
 from app.modules.applications import service as applications_service
 from app.modules.discovery import service as discovery_service
 from app.settings import get_settings
@@ -74,12 +73,8 @@ class Playback:
 
 
 async def _playback(session: AsyncSession, *, row: Any, now: datetime) -> Playback:
-    if row.recordings_deleted_at is not None or (
-        row.recordings_delete_after is not None and row.recordings_delete_after <= now
-    ):
-        raise RecordingsUnavailableError(params={"reason": "DELETED"})
-    if row.state != SUBMITTED:
-        raise RecordingsUnavailableError(params={"reason": "NOT_SUBMITTED"})
+    if reason := why_not_playable(row, now=now):
+        raise RecordingsUnavailableError(params={"reason": reason})
     bucket = get_settings().s3_bucket_employer_interviews
     answers = []
     for answer in await repository.answers(session, interview_id=row.id):
@@ -260,8 +255,11 @@ async def delete_files(*, interview_id: uuid.UUID, candidate_id: uuid.UUID) -> N
 async def mark_deleted(
     session: AsyncSession, *, tenant_id: uuid.UUID, interview_id: uuid.UUID, now: datetime
 ) -> None:
-    """Only after the files have gone, or nothing would ever look again."""
+    """Only after the files have gone, or nothing would ever look again. The words
+    go with them: what was heard, and the feedback on it."""
     await set_transaction_tenant(session, tenant_id)
+    await repository.forget_what_was_heard(session, interview_id=interview_id)
+    await repository.delete_review(session, interview_id=interview_id)
     await repository.mark_deleted(session, interview_id=interview_id, now=now)
     logger.info("ai_interview_recordings_deleted", interview_id=str(interview_id))
 

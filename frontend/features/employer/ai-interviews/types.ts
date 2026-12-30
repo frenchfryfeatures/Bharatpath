@@ -69,6 +69,53 @@ export interface ApplicantInterview {
   cannot_invite_reason: string | null;
   seats: Seats | null;
   seats_by_kind: KindSeats[];
+  /** Null until the interview is finished. Missing from an older server. */
+  feedback_status?: FeedbackStatus | null;
+}
+
+/** NOT_AGREED: the applicant started before they were told AI writes feedback. */
+export type FeedbackStatus = "READY" | "PENDING" | "FAILED" | "NOT_AGREED" | "OFF";
+export type EvidenceLevel = "STRONG" | "DEVELOPING" | "FOCUS_AREA";
+
+export interface FeedbackLevel {
+  code: string;
+  label: string;
+  level: EvidenceLevel;
+}
+
+export interface FeedbackPoint {
+  observation: string;
+  questions: number[];
+}
+
+export interface FeedbackAnswer {
+  index: number;
+  prompt: string;
+  priority: boolean;
+  answered: boolean;
+  transcript: string | null;
+  /** Null, with all below it, for an answer that was not assessed. */
+  comment: string | null;
+  levels: FeedbackLevel[];
+  evidence: string | null;
+  strength: string | null;
+  gap: string | null;
+  what_it_shows: string | null;
+  follow_up: string | null;
+  star: { name: string; status: "Present" | "Partial" | "Missing"; observation: string }[];
+  role_skills: { name: string; level: EvidenceLevel; reasoning: string }[];
+}
+
+export interface InterviewFeedback {
+  status: FeedbackStatus;
+  failure_reason: string | null;
+  interview: InterviewSummary;
+  summary: string | null;
+  areas: (FeedbackLevel & FeedbackPoint)[];
+  strengths: FeedbackPoint[];
+  to_explore: FeedbackPoint[];
+  answers: FeedbackAnswer[];
+  kept_until: string | null;
 }
 
 export interface RecordedQuestion {

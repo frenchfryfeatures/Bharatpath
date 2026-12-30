@@ -4,6 +4,8 @@
  */
 import type {
   EmployerQuestion,
+  EvidenceLevel,
+  FeedbackStatus,
   InterviewKind,
   InterviewSummary,
   JobInterview,
@@ -207,6 +209,43 @@ export function interviewStatus(
     case "EXPIRED":
       return { label: "Not taken", detail: "They did not start in time. The seat is free again.", tone: "neutral" };
   }
+}
+
+/** What is said beside the button that opens the feedback, or in its place. */
+const FEEDBACK_NOTES: Partial<Record<FeedbackStatus, string>> = {
+  PENDING: "AI feedback on the answers is being written. We will tell you when it is ready.",
+  FAILED: "AI feedback could not be written for this interview. You can still play the answers.",
+  NOT_AGREED: "There is no AI feedback, because this applicant started before it was added.",
+};
+
+export function feedbackNote(status: FeedbackStatus | null | undefined): string | null {
+  return status ? (FEEDBACK_NOTES[status] ?? null) : null;
+}
+
+/** How much the answers showed. In words, never as a mark. */
+export const LEVELS: Record<EvidenceLevel, { label: string; tone: "success" | "warning" | "neutral" }> = {
+  STRONG: { label: "Clear evidence", tone: "success" },
+  DEVELOPING: { label: "Some evidence", tone: "warning" },
+  FOCUS_AREA: { label: "Little evidence", tone: "neutral" },
+};
+
+const FEEDBACK_REFUSALS: Record<string, string> = {
+  DELETED: "This feedback was deleted with the recordings. They are kept only for a limited time after a decision.",
+  NOT_SUBMITTED: "This applicant has not finished the interview yet.",
+  APPLICANT_UNAVAILABLE: "This feedback cannot be shown right now.",
+};
+
+export function feedbackRefusal(error: unknown): string {
+  const reason = (error as { data?: { params?: { reason?: string } } } | null)?.data?.params?.reason;
+  return (
+    FEEDBACK_REFUSALS[reason ?? ""] ??
+    "The feedback could not be loaded. Check your connection and try again."
+  );
+}
+
+/** The day the recordings go, and the feedback on them. */
+export function deletionDay(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 }
 
 const RECORDING_REFUSALS: Record<string, string> = {

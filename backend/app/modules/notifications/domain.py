@@ -165,6 +165,7 @@ NOTIFYING_EVENTS: Final = frozenset(
         "ai_interviews.expired",
         "ai_interviews.declined",
         "ai_interviews.submitted",
+        "ai_interviews.feedback_ready",
     }
 )
 
@@ -202,6 +203,14 @@ def _ai_interview_plan(event_type: str, payload: dict[str, object]) -> tuple[Pla
         return (Planned("CANDIDATE", ("IN_APP_AI_INTERVIEW_EXPIRED",), ("employer",)), not_taken)
     if event_type == "ai_interviews.declined":
         return (not_taken,)
+    if event_type == "ai_interviews.feedback_ready":
+        return (
+            Planned(
+                "AI_INTERVIEW_HOST",
+                ("EMAIL_AI_INTERVIEW_FEEDBACK", "IN_APP_AI_INTERVIEW_FEEDBACK"),
+                once_per=("interview_id",),
+            ),
+        )
     if payload.get("answered") == "0":
         return (Planned("AI_INTERVIEW_HOST", ("IN_APP_AI_INTERVIEW_UNANSWERED",)),)
     return (
@@ -873,6 +882,7 @@ _APPLICATION_TEMPLATES: Final = frozenset(
         "IN_APP_EMPLOYER_MESSAGE",
         # To the employer, about one of their applicants (2026-12-24).
         "IN_APP_AI_INTERVIEW_READY",
+        "IN_APP_AI_INTERVIEW_FEEDBACK",
         "IN_APP_AI_INTERVIEW_NOT_TAKEN",
         "IN_APP_AI_INTERVIEW_UNANSWERED",
     }

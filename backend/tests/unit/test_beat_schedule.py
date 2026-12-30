@@ -106,3 +106,6 @@ def test_external_job_beat_excludes_other_sweeps(monkeypatch: pytest.MonkeyPatch
         assert entry["schedule"].minute == {0}
         assert application.conf.timezone == "UTC"
         assert application.conf.task_routes["external_jobs.*"]["queue"] == "ingest"
+        # Minutes of listening and writing: never beside payments and messages.
+        feedback = application.conf.task_routes["ai_interviews.write_feedback"]
+        assert feedback["queue"] == "ingest"

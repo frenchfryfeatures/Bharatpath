@@ -22,7 +22,7 @@ from typing import Any, get_args
 import pytest
 from pydantic import ValidationError
 
-from app.modules import assistant, interview
+from app.modules import ai_interviews, assistant, interview
 from app.modules.assistant.planner import AssistantUnavailableError, get_planner
 from app.modules.interview.evaluation import (
     EvaluationUnavailableError,
@@ -63,6 +63,7 @@ ANSWERED_BY: dict[str, tuple[ModuleType, set[str]]] = {
         interview,
         {"EvaluationProvider", "OpenAIEvaluationProvider", "UnconfiguredEvaluationProvider"},
     ),
+    "review": (ai_interviews, {"Reviewer", "OpenAIReviewer", "UnconfiguredReviewer"}),
     "speak": (
         interview,
         {"SpeechProvider", "SarvamSpeechProvider", "UnconfiguredSpeechProvider"},

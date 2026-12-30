@@ -54,6 +54,12 @@ IDS = {"application_id": APP, "interview_id": INTERVIEW}
             "AI_INTERVIEW_HOST",
             ("IN_APP_AI_INTERVIEW_UNANSWERED",),
         ),
+        (
+            events.FEEDBACK_READY,
+            {},
+            "AI_INTERVIEW_HOST",
+            ("EMAIL_AI_INTERVIEW_FEEDBACK", "IN_APP_AI_INTERVIEW_FEEDBACK"),
+        ),
     ],
 )
 def test_who_hears(event: str, payload: dict[str, Any], audience: str, codes: Any) -> None:
@@ -94,6 +100,7 @@ def test_a_students_message_opens_the_interview_and_an_employers_the_applicant()
         "IN_APP_AI_INTERVIEW_CANCELLED": Destination("AI_INTERVIEW", INTERVIEW),
         "IN_APP_AI_INTERVIEW_EXPIRED": Destination("AI_INTERVIEW", INTERVIEW),
         "IN_APP_AI_INTERVIEW_READY": Destination("APPLICATION", APP),
+        "IN_APP_AI_INTERVIEW_FEEDBACK": Destination("APPLICATION", APP),
         "IN_APP_AI_INTERVIEW_NOT_TAKEN": Destination("APPLICATION", APP),
         "IN_APP_AI_INTERVIEW_UNANSWERED": Destination("APPLICATION", APP),
     }.items():
@@ -110,6 +117,8 @@ def test_no_message_speaks_of_photos_or_a_score() -> None:
         "EMAIL_AI_INTERVIEW_REMINDER",
         "EMAIL_AI_INTERVIEW_READY",
         "IN_APP_AI_INTERVIEW_READY",
+        "EMAIL_AI_INTERVIEW_FEEDBACK",
+        "IN_APP_AI_INTERVIEW_FEEDBACK",
     ):
         template = template_by_code(code)
         assert template is not None
