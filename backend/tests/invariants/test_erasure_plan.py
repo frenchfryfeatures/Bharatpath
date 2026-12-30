@@ -30,10 +30,12 @@ from app.modules.privacy import repository
 from app.modules.privacy.domain import (
     ERASURE_PLAN,
     EXPORT_FORBIDDEN_FIELDS,
+    EXPORT_SECTIONS,
     RETENTION_POLICY_VERSION,
     Disposition,
     tables_with_disposition,
 )
+from app.modules.privacy.service import strip_forbidden
 from tests.conftest import _seed_url, sessions
 
 pytestmark = pytest.mark.integration
@@ -165,6 +167,19 @@ def test_a_request_is_only_ever_read_by_its_owner() -> None:
     for name in readers:
         params = inspect.signature(getattr(repository, name)).parameters
         assert "user_id" in params, f"repository.{name} must be scoped by user_id"
+
+
+def test_every_export_query_has_its_place_in_the_archive() -> None:
+    assert set(repository._EXPORT_QUERIES) == set(EXPORT_SECTIONS)
+
+
+def test_an_employers_verdict_on_an_answer_never_reaches_an_export() -> None:
+    """Whether an answer passed a knockout question is the employer's to know."""
+    stored = {"items": [{"question": "Have you a licence?", "answer": "No"}]}
+    stored["items"][0]["meets_knockout"] = False  # type: ignore[assignment]
+    assert strip_forbidden([{"screening_answers": stored}]) == [
+        {"screening_answers": {"items": [{"question": "Have you a licence?", "answer": "No"}]}}
+    ]
 
 
 def test_no_export_query_selects_a_forbidden_field() -> None:

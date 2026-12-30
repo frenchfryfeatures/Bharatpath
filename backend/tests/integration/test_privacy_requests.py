@@ -32,9 +32,13 @@ from app.modules.privacy.domain import (
     Disposition,
 )
 from tests.conftest import _seed_url, sessions
-from tests.integration.test_candidate_marketplace import _candidate
+from tests.integration.test_application_messages import _send_message
+from tests.integration.test_candidate_marketplace import BOARD, _candidate, _job
+from tests.integration.test_candidate_marketplace import _employer as _paying_employer
 from tests.integration.test_college import APP_URL, _allocate, _code, _college, _link
 from tests.integration.test_college_consent import _application, _employer
+from tests.integration.test_pipeline import _applied
+from tests.integration.test_shortlist import SEARCH, _shortlist
 
 pytestmark = pytest.mark.integration
 
@@ -79,6 +83,15 @@ async def _exec(sql: str, **params: Any) -> None:
         await session.execute(text(sql), params)
 
 
+async def _block(person: str, tenant: Any) -> None:
+    await _exec(
+        "INSERT INTO candidate_employer_blocks (candidate_id, tenant_id, origin_job_id) "
+        "VALUES (:u, :t, gen_random_uuid())",
+        u=person,
+        t=str(tenant),
+    )
+
+
 # ===========================================================================
 # Export
 # ===========================================================================
@@ -92,6 +105,10 @@ async def test_an_export_is_built_downloaded_by_a_short_link_and_audited(
         "INSERT INTO candidate_profiles (user_id, full_name) VALUES (:u, 'Asha Export')",
         u=str(me["id"]),
     )
+    # A company each: this person's own block is in the archive and nobody else's.
+    blocked, elsewhere = (await _employer())[0], (await _employer())[0]
+    await _block(str(me["id"]), blocked)
+    await _block(str((await _candidate(mint_token, scored=False))["id"]), elsewhere)
 
     asked = await client.post(f"{PRIVACY}/export", headers=me["headers"])
     assert asked.status_code == 202, asked.text
@@ -141,9 +158,84 @@ async def test_an_export_is_built_downloaded_by_a_short_link_and_audited(
     assert json.loads(archive.read("profile.json"))[0]["full_name"] == "Asha Export"
     scores = json.loads(archive.read("scores.json"))
     assert scores and scores[0]["score"] == me["score"]
+    name = (
+        "SELECT coalesce(e.legal_name, t.name) FROM tenants t "
+        "LEFT JOIN employers e ON e.tenant_id = t.id WHERE t.id = :t"
+    )
+    (block,) = json.loads(archive.read("blocked_employers.json"))
+    assert set(block) == {"employer", "blocked_at"} and block["blocked_at"]
+    assert block["employer"] == await _scalar(name, t=str(blocked))
     whole = b"".join(archive.read(n) for n in archive.namelist()).decode()
     for forbidden in ("breakdown", "raw_model_response", "cognito_sub", "extracted_features"):
         assert forbidden not in whole, f"{forbidden} leaked into an export"
+
+
+async def test_an_export_holds_everything_row_security_guards(
+    client: Any, mint_token: Any, fake_s3: FakeExportS3
+) -> None:
+    """The export runs in a task, as the app's own role. With nobody bound to
+    the transaction every table under row security reads empty and nothing
+    errors, so each section is held to what the tables really hold."""
+    from app.modules.privacy import repository, service
+    from app.tasks.privacy_requests import run_export
+
+    a = await _applied(client, mint_token)
+    me, employer = a["candidate"], a["employer"]
+    uid = str(me["id"])
+    assert (await _send_message(client, a, kind="GENERAL", body="Hello.")).status_code == 201
+    another = await _job(client, employer)
+    saved = await client.put(f"{BOARD}/{another['id']}/saved", headers=me["headers"])
+    assert saved.status_code == 200, saved.text
+    opened = await client.get(f"{SEARCH}/{uid}", headers=employer["headers"])
+    assert opened.status_code == 200, opened.text
+    assert (await _shortlist(client, employer, me, another)).status_code == 201
+    college = await _college(client, mint_token)
+    await _allocate(college["tenant_id"], 5)
+    code = await _code(client, college)
+    assert (await _link(client, me, code["code"])).status_code == 201
+    await _block(uid, (await _employer())[0])
+    for table, level in (
+        ("other_submissions", "industry"),
+        ("education_other_submissions", "qualification"),
+    ):
+        await _exec(
+            f"INSERT INTO {table} (id, level, context_key, raw_text, normalized_text, user_id) "
+            "VALUES (gen_random_uuid(), :level, 'ctx', 'Looms', 'looms', :u)",
+            level=level,
+            u=uid,
+        )
+    await _exec(
+        "INSERT INTO job_exposures (id, candidate_id, listing_id, company_key, batch_id, position, "
+        "surface, version, external, features) VALUES (gen_random_uuid(), :u, gen_random_uuid(), "
+        "'looms', gen_random_uuid(), 0, 'BOARD', 'v1', false, '{}')",
+        u=uid,
+    )
+    await _exec(
+        "INSERT INTO profile_insight_days (candidate_id, day, metric, company_id, keyword, count) "
+        "VALUES (:u, current_date, 'SEARCH', gen_random_uuid(), '', 2)",
+        u=uid,
+    )
+
+    asked = await client.post(f"{PRIVACY}/export", headers=me["headers"])
+    ids = {"dsr_id": uuid.UUID(asked.json()["id"]), "user_id": me["id"]}
+    assert await run_export(**ids, now=datetime.now(UTC)) == {"status": "completed"}
+
+    (archive_bytes,) = fake_s3.objects.values()
+    archive = zipfile.ZipFile(io.BytesIO(archive_bytes))
+    held: dict[str, Any] = {}
+    async with sessions(_seed_url())() as session:
+        for section in repository._EXPORT_QUERIES:
+            rows = await repository.export_section(session, section=section, user_id=me["id"])
+            held[section] = json.loads(json.dumps(service.strip_forbidden(rows), default=str))
+    given = {section: json.loads(archive.read(f"{section}.json")) for section in held}
+    # The request itself moved on when the archive was finished.
+    assert [r["id"] for r in given.pop("requests")] == [r["id"] for r in held.pop("requests")]
+    assert given == held
+    guarded = (
+        "applications messages shortlists saved_jobs blocked_employers colleges "
+        "taxonomy_submissions job_exposures profile_insights"
+    )
+    assert [s for s in guarded.split() if not given[s]] == []
 
 
 async def test_someone_elses_request_is_a_404(client: Any, mint_token: Any) -> None:
@@ -317,6 +409,8 @@ async def test_an_erasure_destroys_the_person_and_keeps_the_carve_out(
 
     employer = await _employer()
     await _application(employer, me["id"], outcome="INTERVIEW")
+    for person in (uid, str(other["id"])):
+        await _block(person, employer[0])
     await _exec(
         "INSERT INTO candidate_view_events (tenant_id, actor_id, candidate_id, viewed_at) "
         "SELECT :t, u.id, :c, now() FROM users u "
@@ -385,6 +479,13 @@ async def test_an_erasure_destroys_the_person_and_keeps_the_carve_out(
     ), "the college gets its seat back"
 
     # -- kept ------------------------------------------------------------
+    assert (
+        await _scalar(
+            "SELECT count(*) FROM candidate_employer_blocks WHERE candidate_id = :u",
+            u=str(other["id"]),
+        )
+        == 1
+    ), "somebody else's block of the same company stands"
     assert await _scalar("SELECT count(*) FROM subscriptions WHERE subscriber_id = :u", u=uid) == 1
     assert (
         await _scalar("SELECT count(*) FROM candidate_view_events WHERE candidate_id = :u", u=uid)
@@ -402,6 +503,7 @@ async def test_an_erasure_destroys_the_person_and_keeps_the_carve_out(
     # One score from `_candidate`, two added above.
     assert record["manifest"]["scores"] == 3 and record["manifest"]["applications"] == 1
     assert record["manifest"]["users"] == 1
+    assert record["manifest"]["candidate_employer_blocks"] == 1
     assert record["manifest"]["other_submissions"] == 1
     assert record["manifest"]["education_other_submissions"] == 1
     assert (
@@ -473,6 +575,142 @@ async def test_a_failed_object_delete_puts_the_request_back_for_retry(
     assert (
         await _scalar("SELECT count(*) FROM resume_files WHERE user_id = :u", u=str(me["id"])) == 1
     ), "rows, and so the keys, stay for the retry"
+
+
+async def test_an_erasure_takes_the_invitations_whatever_became_of_them(
+    client: Any, mint_token: Any
+) -> None:
+    """`guard_shortlist_write` lets nobody delete an invitation. The erasure is
+    the exception: without it, anybody an employer had ever invited lost their
+    files and their sign-in and kept everything else, on every retry."""
+    from app.tasks.privacy_requests import erase_one
+
+    me = await _candidate(mint_token, scored=False)
+    other = await _candidate(mint_token, scored=False)
+    invite = (
+        "INSERT INTO employer_shortlists (id, tenant_id, candidate_id, job_id, status, created_by) "
+        "SELECT CAST(:i AS uuid), j.tenant_id, :u, j.id, 'INVITED', :by "
+        "FROM jobs j WHERE j.id = :j"
+    )
+    left: dict[str, str] = {}
+    for state in ("INVITED", "ACCEPTED", "DECLINED", "CANCELLED"):
+        job = await _job(client, await _paying_employer(client, mint_token))
+        left[state] = str(uuid.uuid4())
+        await _exec(invite, i=left[state], u=str(me["id"]), j=job["id"], by=str(other["id"]))
+        if state != "INVITED":
+            answered = "NULL" if state == "CANCELLED" else "now()"
+            await _exec(
+                f"UPDATE employer_shortlists SET status = :s, answered_at = {answered} "
+                "WHERE id = :i",
+                s=state,
+                i=left[state],
+            )
+    theirs = str(uuid.uuid4())
+    await _exec(invite, i=theirs, u=str(other["id"]), j=job["id"], by=str(other["id"]))
+
+    asked = (await client.post(f"{PRIVACY}/deletion", headers=me["headers"])).json()
+    outcome = await erase_one(
+        dsr_id=uuid.UUID(asked["id"]), user_id=me["id"], now=datetime.now(UTC)
+    )
+    assert outcome == "erased"
+    mine = "SELECT count(*) FROM employer_shortlists WHERE candidate_id = :u"
+    assert await _scalar(mine, u=str(me["id"])) == 0
+    assert await _scalar(mine, u=str(other["id"])) == 1
+
+    # Only the erasure: neither the app nor a repair script can use the same door.
+    # Nor by deleting the job, whose cascade runs as the table's owner.
+    for url, delete, target in (
+        (APP_URL, "DELETE FROM employer_shortlists WHERE id = :i", theirs),
+        (APP_URL, "DELETE FROM jobs WHERE id = :i", job["id"]),
+        (_seed_url(), "DELETE FROM employer_shortlists WHERE id = :i", theirs),
+    ):
+        with pytest.raises(DBAPIError, match="SHORTLIST_GUARD"):
+            async with sessions(url)() as session, session.begin():
+                tenant = await _scalar(
+                    "SELECT tenant_id::text FROM employer_shortlists WHERE id = :i", i=theirs
+                )
+                await session.execute(
+                    text("SELECT set_config('app.tenant_id', :t, true)"), {"t": tenant}
+                )
+                if url == APP_URL:
+                    await session.execute(
+                        text("SELECT set_config('app.erasing', :u, true)"), {"u": str(other["id"])}
+                    )
+                await session.execute(text(delete), {"i": target})
+    assert await _scalar(mine, u=str(other["id"])) == 1
+
+
+async def test_a_deletion_cut_off_halfway_is_taken_up_again(client: Any, mint_token: Any) -> None:
+    """The server stopped between the claim and the erasure. Nothing put the
+    request back, so it stood in PROCESSING with the files already gone."""
+    from app.modules.privacy import service
+    from app.tasks.privacy_requests import erase_one
+
+    me = await _candidate(mint_token, scored=False)
+    asked = (await client.post(f"{PRIVACY}/deletion", headers=me["headers"])).json()
+    ids = {"dsr_id": uuid.UUID(asked["id"]), "user_id": me["id"]}
+    async with sessions(APP_URL)() as session, session.begin():
+        assert await service.begin_erasure(session, **ids) is not None
+
+    async def due(now: datetime) -> bool:
+        async with sessions(_seed_url())() as session:
+            rows = await service.due_deletions(session, now=now, limit=100_000)
+        return (ids["dsr_id"], ids["user_id"]) in rows
+
+    # Claimed a moment ago: somebody is still at work on it.
+    assert not await due(datetime.now(UTC) + timedelta(hours=25))
+    assert await erase_one(**ids, now=datetime.now(UTC)) == "skipped"
+    # Claimed hours ago: nobody is.
+    await _exec(
+        "UPDATE dsr_requests SET updated_at = now() - interval '2 hours' WHERE id = :i",
+        i=asked["id"],
+    )
+    assert await due(datetime.now(UTC) + timedelta(hours=25))
+    assert await erase_one(**ids, now=datetime.now(UTC)) == "erased"
+    assert await _scalar("SELECT status FROM users WHERE id = :u", u=str(me["id"])) == "DELETED"
+    assert (
+        await _scalar("SELECT state FROM dsr_requests WHERE id = :i", i=asked["id"]) == "COMPLETED"
+    )
+
+
+async def test_a_worker_that_lost_its_claim_cannot_put_the_request_back(
+    client: Any, mint_token: Any
+) -> None:
+    """One stalls for over an hour, another takes the deletion over, and then
+    the first fails. Putting it back would let the person withdraw a deletion
+    whose files are already gone."""
+    from app.modules.privacy import service
+
+    me = await _candidate(mint_token, scored=False)
+    asked = (await client.post(f"{PRIVACY}/deletion", headers=me["headers"])).json()
+    ids = {"dsr_id": uuid.UUID(asked["id"]), "user_id": me["id"]}
+
+    async def claim() -> datetime:
+        async with sessions(APP_URL)() as session, session.begin():
+            targets = await service.begin_erasure(session, **ids)
+        assert targets is not None
+        return targets.claimed_at
+
+    async def put_back(claimed_at: datetime) -> str:
+        async with sessions(APP_URL)() as session, session.begin():
+            await service.release_erasure(
+                session, dsr_id=ids["dsr_id"], claimed_at=claimed_at, reason="retrying"
+            )
+        return await _scalar("SELECT state FROM dsr_requests WHERE id = :i", i=asked["id"])
+
+    first = await claim()
+    await _exec(
+        "UPDATE dsr_requests SET updated_at = now() - interval '2 hours' WHERE id = :i",
+        i=asked["id"],
+    )
+    second = await claim()
+    assert await put_back(first) == "PROCESSING"
+    assert await put_back(second) == "RECEIVED"
+
+    third = await claim()
+    async with sessions(APP_URL)() as session, session.begin():
+        await service.complete_erasure(session, **ids, now=datetime.now(UTC))
+    assert await put_back(third) == "COMPLETED"
 
 
 # ===========================================================================

@@ -1873,6 +1873,14 @@ bouncing off `current_user`.
   leaving it to the expiry sweep leaves a complete copy of somebody just
   erased. The pointers on the retained request rows are cleared afterwards, in
   Python, because the cascade may not touch a retained table.
+- **The task binds the person before it reads** (`set_transaction_user`, 2026-12-30), for the export and
+  for the list of files an erasure deletes. Unbound, row security empties both without an error: recordings
+  stayed behind and downloads left out applications. **A test of either goes through `run_export` or
+  `erase_one`**; one that reads as the migrator proves nothing.
+- **A guard on a table can refuse the cascade.** `employer_shortlists` did until `0066`, so nobody ever invited
+  could be erased. `app.erasing` is what lets the erasure through, and only inside a function the app role
+  does not own. A new guard on DELETE needs the same, and a test through `erase_one` with rows in every state.
+  The next erasure migration builds on 0066's `erase_with_employer_blocks`.
 - **The export carries the score and not the breakdown.** R11/Q12 — the score
   is never explained, and an export is another door to the same room.
   `EXPORT_FORBIDDEN_FIELDS` is stripped at any depth as a second lock.

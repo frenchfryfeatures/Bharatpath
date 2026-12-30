@@ -436,6 +436,25 @@ async def test_erasing_a_student_takes_their_recordings(
         ), table
 
 
+async def test_deleting_the_account_deletes_the_recordings_themselves(
+    client: Any, mint_token: Any, s3: FakeS3
+) -> None:
+    """The whole deletion, as the task runs it. The files are looked up by the
+    app's own role, which sees none of these rows unless the student is bound."""
+    from app.tasks.privacy_requests import erase_one
+
+    a = await _submitted(client, mint_token, s3)
+    assert _recordings(a, s3)
+    me = a["candidate"]
+    asked = await client.post(f"{API}/privacy/requests/deletion", headers=me["headers"])
+    assert asked.status_code == 202, asked.text
+    outcome = await erase_one(
+        dsr_id=uuid.UUID(asked.json()["id"]), user_id=me["id"], now=datetime.now(UTC)
+    )
+    assert outcome == "erased"
+    assert _recordings(a, s3) == []
+
+
 async def test_the_bucket_for_them_is_known_to_the_erasure() -> None:
     from app.settings import get_settings
     from app.tasks.privacy_requests import _bucket

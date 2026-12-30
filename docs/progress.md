@@ -9,6 +9,36 @@ states. Newest entries first.
 
 ---
 
+## 2026-12-30 — The Bharatpath Card in one flat purple
+
+The card is `#5F4DB2`, the app's own purple, with no gradient and nothing darker behind it (the user). The cap, the book
+and the words stay. Both copies of the picture and the website's drawing changed together; the small lilac words are a
+little lighter, to stay readable on it. The installed app shows it after its next build.
+
+## 2026-12-30 — Deleting an account, and the download of one's data, now reach everything
+
+- **A student any employer had ever invited could not be deleted at all.** `erase_candidate` has deleted
+  `employer_shortlists` since October, and that table's own guard refused every row that was not SAVED. The files and the
+  sign-in went first, then the rows were refused, again every hour. `0066` gives deletes a guard of their own that lets the
+  erasure through and nobody else, the app included.
+- **A deletion cut off halfway is taken up again.** If the server stopped between claiming a request and finishing it, the
+  request stood in PROCESSING for good. The sweep now takes one over after an hour (`ERASURE_CUT_OFF_AFTER`).
+- Deleting an account left the student's blocked employers behind. `0066_erase_employer_blocks` replaces `erase_candidate`
+  (0056's plus the blocks) and removes any already left. The next table that holds a person's data builds on
+  `erase_with_employer_blocks()`.
+- **Deleting an account also left the recordings of an employer's interview in the bucket**, until the bucket's own
+  185-day rule. The list of files is read in a task as the app's own role, with
+  nobody bound, so row security hid those rows without an error. The tests read the list as the migrator, which sees all.
+- **The data download had the same fault, since it was built on 18 September**: applications, employers' messages,
+  invitations, saved jobs, colleges, employers' interviews and typed-in "Other" answers came out empty. Both now bind the
+  student first, and a test holds the whole archive equal to what the tables hold.
+- The download gained the blocked employers and the photo's details (listed in October, never put in the file). It leaves
+  out `meets_knockout`: whether an answer passed is the employer's to know.
+- **Not done.** Nobody has looked at a live server: deletions that failed or stood still there finish by themselves once this
+  is deployed, and recordings left behind go by the 185-day rule, if Terraform has applied it. Earlier downloads are not made
+  again. An invitation to a job that has since closed is in the download without the job's title, as on the student's own
+  Invites page.
+
 ## 2026-12-30 — Home's profile card, the courses page and the share card
 
 - Home said a profile was 94% while the profile page said it was complete. For a student already in, with a sign-up draft
@@ -29,9 +59,6 @@ states. Newest entries first.
   "Not interested" and "Hide employer" are gone. `JobFeedback` is left in both clients with nothing using it.
 - Insights: the rollout percentage no longer does anything. Every student has the sections staff leave on, so a live
   percentage under 100 stops holding anybody back at the next deploy. Staff switch sections only; stored rules are kept.
-- **Still open, from the blocking feature of 29 December:** `candidate_employer_blocks` has no place in the erasure plan, so
-  an erased student's blocks stay, and the two block routes are not in `test_another_persons_rows.py`. Both tests fail
-  until that is done. The rest of the server suite passes.
 - Types and lint are clean. The app's full run waits for the last change; its new screens were not tried on a phone.
 
 ## 2026-12-29 — The website branch and the rest put together, and "Your path" on the left of sign-up

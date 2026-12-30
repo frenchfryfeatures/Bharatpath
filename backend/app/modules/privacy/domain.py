@@ -67,6 +67,11 @@ RESPONSE_DAYS: Final = 30
 #: cascade runs in one transaction, over whatever exists when it runs.
 DELETION_GRACE_HOURS: Final = 24
 
+#: A deletion claimed this long ago and not finished was cut off: the server
+#: stopped, or the database went away before it could be put back. The sweep
+#: takes it up again. Every step of an erasure can be done twice.
+ERASURE_CUT_OFF_AFTER: Final = timedelta(hours=1)
+
 #: A presigned URL over an export lives minutes, not days. It is a bearer
 #: token for the whole of somebody's personal data: anyone holding the link
 #: has it, so the link is worth less the shorter it lives.
@@ -299,6 +304,10 @@ ERASURE_PLAN: Final[Mapping[str, TablePlan]] = {
         "candidate_id",
         "The jobs they bookmarked on the board (2026-12-01): what they were "
         "looking for. Theirs alone -- no employer ever reads the table.",
+    ),
+    "candidate_employer_blocks": _erase(
+        "candidate_id",
+        "The companies they asked not to hear from (2026-12-29). Theirs alone.",
     ),
     "application_events": _erase(
         "application_id",
@@ -604,10 +613,12 @@ EXPORT_SECTIONS: Final = (
     "messages",
     "shortlists",
     "saved_jobs",
+    "blocked_employers",
     "taxonomy_submissions",
     "questionnaire",
     "streaks",
     "streak_days",
+    "photo",
     "colleges",
     "notifications",
     "requests",
@@ -625,4 +636,6 @@ EXPORT_FORBIDDEN_FIELDS: Final = (
     "employer_notes",
     # Which recruiter wrote a message is the employer's (2026-09-29).
     "sender_id",
+    # Whether a screening answer passed the employer's own test (2026-12-30).
+    "meets_knockout",
 )
