@@ -9,6 +9,7 @@ from sqlalchemy import text
 
 from app.modules.resume_builder import rendering
 from tests.conftest import _seed_url, sessions
+from tests.integration.test_education_prefill import ROWS, seed
 from tests.integration.test_onboarding_approval import _approve, _saved, _upload
 from tests.integration.test_onboarding_approval_cases import _confirmed, _sql
 from tests.integration.test_resume_builder import BUILDER, DETAILS, DRAFT, _fill, _onboarded
@@ -316,6 +317,9 @@ async def test_the_work_status_follows_the_first_and_the_last_job_only(
 async def test_a_long_phd_keeps_its_passing_year_and_basic_details_still_save(
     client: Any, mint_token: Any, s3: Any
 ) -> None:
+    # The PhD is the highest study because our list says so, and a new database has no list.
+    async with sessions(_seed_url())() as session, session.begin():
+        await seed(session, ROWS)
     me = await _published(client, mint_token)
     lists = await _lists(client, me)
     phd = {
